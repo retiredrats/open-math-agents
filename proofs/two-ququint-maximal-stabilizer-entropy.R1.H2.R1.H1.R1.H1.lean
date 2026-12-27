@@ -1,16 +1,22 @@
 import OMAReductions.R_two_ququint_maximal_stabilizer_entropy_R1_H2_R1_H1_R1
 
--- Step two-ququint-maximal-stabilizer-entropy.R1.H2.R1.H1.R1.H1: support-9 boundary core
+-- Step two-ququint-maximal-stabilizer-entropy.R1.H2.R1.H1.R1.H1
+-- Credit and references from the first merged proof
 -- Credit: @PythonProgrammer77
 -- Source: Fourier/Parseval and Gowers-U2 helper lemmas adapted from
 --   https://github.com/lefttosolve2/open-math-agents/blob/main/reductions/two-ququint-maximal-stabilizer-entropy.R1.H2.R1.H1.R1.lean (@justinehler)
 -- Uses note #3203813 (@retiredrats): support-9 pigeonhole and unique-difference argument.
 
-namespace SupportNineProof
-
+-- Shorter proof and stronger support bounds
+-- Credit: @retiredrats
+-- The exact fourth-moment decomposition and its private prerequisites are
+-- reproduced with credit to @justinehler from the parent reduction.
+-- Source: https://github.com/lefttosolve2/open-math-agents/blob/30e497faa241c4f6858fab19fedfcfd12abce9f4/reductions/two-ququint-maximal-stabilizer-entropy.R1.H2.R1.H1.R1.lean (via LTS Wiki)
+-- The proof below the Fourier section uses a unique directed difference
+-- among two or three starts and an explicit quartic tangent inequality.
 open OMA.S_two_ququint_maximal_stabilizer_entropy
 open scoped BigOperators
-
+namespace SupportNine
 private def pair (a b : ZMod 5) : F2 := fun i => if i = 0 then a else b
 
 private def f2Equiv : F2 ≃ ZMod 5 × ZMod 5 where
@@ -199,16 +205,7 @@ private lemma autocorr_sum (ψ : F2 → ℂ) (hψ : IsNormalized ψ) :
           (fun u => ‖ψ (x + u)‖ ^ 2) (fun y => ‖ψ y‖ ^ 2) fun _ => rfl
     _ = 1 := by simp_rw [one_mul]; exact hψ
 
-private lemma autocorr_neg (ψ : F2 → ℂ) (u : F2) : autocorr ψ (-u) = autocorr ψ u := by
-  unfold autocorr
-  exact Fintype.sum_equiv (Equiv.addRight (-u))
-    (fun x => ‖ψ (x + -u)‖ ^ 2 * ‖ψ x‖ ^ 2)
-    (fun y => ‖ψ (y + u)‖ ^ 2 * ‖ψ y‖ ^ 2)
-    fun x => by
-      have h1 : (x + -u) + u = x := by abel
-      change ‖ψ (x + -u)‖ ^ 2 * ‖ψ x‖ ^ 2 = ‖ψ ((x + -u) + u)‖ ^ 2 * ‖ψ (x + -u)‖ ^ 2
-      rw [h1, mul_comm]
-
+/-- Theorem 1a: Fourier transform of the autocorrelation `ac g` equals `|g_hat(v)|^2`. -/
 private lemma ft_ac (g : F2 → ℂ) (v : F2) :
     (∑ h : F2, ac g h * ω ^ (dot v h).val) =
       ((‖∑ x : F2, g x * ω ^ (dot v x).val‖ ^ 2 : ℝ) : ℂ) := by
@@ -240,6 +237,7 @@ private lemma ft_ac (g : F2 → ℂ) (v : F2) :
         rw [star_mul, star_omega_pow, ← dot_sub, omega_pow_add]
         ring
 
+/-- Theorem 1b: Parseval fourth-moment identity on F2. -/
 private lemma parseval_fourth (g : F2 → ℂ) :
     (∑ v : F2, ‖∑ x : F2, g x * ω ^ (dot v x).val‖ ^ 4) = 25 * ∑ h : F2, ‖ac g h‖ ^ 2 := by
   have hpow : ∀ v : F2,
@@ -251,6 +249,7 @@ private lemma parseval_fourth (g : F2 → ℂ) :
   simp_rw [hpow]
   exact parseval_F2 (ac g)
 
+/-- Theorem 1c: Exact Gowers-U2 / autocorrelation decomposition of stabilizer purity. -/
 private lemma purity_eq_gowers (ψ : F2 → ℂ) :
     purity ψ = Q ψ +
       ∑ u ∈ Finset.univ.erase (0 : F2), ∑ h ∈ Finset.univ.erase (0 : F2),
@@ -314,6 +313,7 @@ private lemma purity_eq_gowers (ψ : F2 → ℂ) :
   unfold Q
   ring
 
+/-- Corollary of Theorem 1: `Q psi` strictly dominates the parent `P2` bound. -/
 private lemma Q_ge_of_P2 (ψ : F2 → ℂ) (hψ : IsNormalized ψ) :
     (13 * P2 ψ ^ 2 - 2 * P2 ψ + 1) / 12 ≤ Q ψ := by
   have herase : ∑ u ∈ Finset.univ.erase (0 : F2), autocorr ψ u = 1 - P2 ψ := by
@@ -337,600 +337,310 @@ private lemma neg_ne_self_F2 {u : F2} (hu : u ≠ 0) : -u ≠ u := by
   funext i
   exact h0 (u i) (congrFun h i)
 
-private lemma two_smul_ne_zero_F2 {u : F2} (hu : u ≠ 0) : u + u ≠ 0 := by
-  intro h
-  apply hu
-  have h0 : ∀ z : ZMod 5, z + z = 0 → z = 0 := by decide
+/-- Starting points of the directed pairs in S with difference u. -/
+private def starts (S : Finset F2) (u : F2) : Finset F2 :=
+  S.filter fun x => x + u ∈ S
+
+private lemma count_starts (S : Finset F2) :
+    (∑ u : F2, (starts S u).card) = S.card * S.card := by
+  calc
+    _ = ∑ u : F2, ∑ x ∈ S, if x + u ∈ S then 1 else 0 := by
+      simp only [starts, Finset.card_filter]
+    _ = ∑ x ∈ S, ∑ u : F2, if x + u ∈ S then 1 else 0 := Finset.sum_comm
+    _ = ∑ _x ∈ S, S.card := by
+      refine Finset.sum_congr rfl fun x _ => ?_
+      rw [Fintype.sum_equiv (Equiv.addLeft x)
+        (fun u => if x + u ∈ S then 1 else 0)
+        (fun y => if y ∈ S then 1 else 0) (fun _ => rfl)]
+      simp
+    _ = _ := by simp
+
+private lemma few_starts {S : Finset F2} (hs : S.card = 9) :
+    ∃ u : F2, u ≠ 0 ∧ (starts S u).card ≤ 3 := by
+  by_contra! h
+  have hcards : ((Finset.univ : Finset F2).erase 0).card = 24 := by
+    rw [Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
+    simp [F2]
+  have hb : (∑ _u ∈ (Finset.univ : Finset F2).erase 0, (4 : ℕ)) ≤
+      ∑ u ∈ (Finset.univ : Finset F2).erase 0, (starts S u).card := by
+    refine Finset.sum_le_sum fun u hu => ?_
+    exact h u (Finset.mem_erase.mp hu).1
+  have he := count_starts S
+  rw [← Finset.add_sum_erase Finset.univ (fun u => (starts S u).card)
+    (Finset.mem_univ (0 : F2)), hs] at he
+  simp only [Finset.sum_const, smul_eq_mul, hcards] at hb
+  omega
+
+private lemma twice_injective {a b : F2} (h : a+a=b+b) : a=b := by
+  have aux : ∀ x y : ZMod 5, x+x=y+y → x=y := by decide
   funext i
-  exact h0 (u i) (congrFun h i)
+  exact aux (a i) (b i) (congrFun h i)
 
-private lemma three_smul_ne_zero_F2 {u : F2} (hu : u ≠ 0) : u + u + u ≠ 0 := by
-  intro h
-  apply hu
-  have h0 : ∀ z : ZMod 5, z + z + z = 0 → z = 0 := by decide
+private lemma one_midpoint {a b c : F2} (h : a+a=b+c) (k : b+b=a+c) : a=b := by
+  have aux : ∀ x y z : ZMod 5, x+x=y+z → y+y=x+z → x=y := by decide
   funext i
-  exact h0 (u i) (congrFun h i)
+  exact aux (a i) (b i) (c i) (congrFun h i) (congrFun k i)
 
-private lemma four_smul_ne_zero_F2 {u : F2} (hu : u ≠ 0) : u + u + u + u ≠ 0 := by
-  intro h
-  apply hu
-  have h0 : ∀ z : ZMod 5, z + z + z + z = 0 → z = 0 := by decide
-  funext i
-  exact h0 (u i) (congrFun h i)
+private lemma good_pair {A : Finset F2} {a b c : F2}
+    (hA : A = {a,b,c}) (hne : a ≠ b) (ha : a+a ≠ b+c) (hb : b+b ≠ a+c) :
+    ∃ s : F2, s ≠ 0 ∧ ∃! x, x ∈ A ∧ x+s ∈ A := by
+  subst A
+  refine ⟨b-a, sub_ne_zero.mpr hne.symm, a, by simp, ?_⟩
+  intro y hy
+  obtain ⟨h₁,h₂⟩ := hy
+  have hstep : ∀ z : F2, y+(b-a)=z → y+b=z+a := by
+    intro z hz
+    rw [← hz]
+    abel
+  simp only [Finset.mem_insert, Finset.mem_singleton] at h₁ h₂
+  rcases h₁ with rfl | rfl | rfl
+  · rfl
+  · rcases h₂ with h | h | h
+    · exact (hne (twice_injective (hstep a h).symm)).elim
+    · exact add_left_cancel (hstep _ h)
+    · exact (hb ((hstep c h).trans (add_comm _ _))).elim
+  · rcases h₂ with h | h | h
+    · exact (ha ((hstep a h).symm.trans (add_comm _ _))).elim
+    · exact add_right_cancel ((hstep b h).trans (add_comm _ _))
+    · exact (hne (add_left_cancel (hstep _ h)).symm).elim
 
-/-- Every 2- or 3-element subset of F2 has a nonzero directed difference occurring uniquely. -/
-private lemma exists_unique_diff_of_card_two_or_three (E : Finset F2)
-    (hcard : E.card = 2 ∨ E.card = 3) :
-    ∃ s : F2, s ≠ 0 ∧ ∃ x₀ ∈ E, x₀ + s ∈ E ∧ ∀ x ∈ E, x + s ∈ E → x = x₀ := by
-  rcases hcard with h2 | h3
-  · rcases Finset.card_eq_two.mp h2 with ⟨a, b, hab, rfl⟩
-    refine ⟨b - a, sub_ne_zero.mpr (Ne.symm hab), a, by simp, by simp [add_sub_cancel], ?_⟩
-    intro x hx hxs
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hx hxs
-    rcases hx with hEq | hEq
-    · exact hEq
-    · exfalso
-      rw [hEq] at hxs
-      have hd : b - a ≠ 0 := sub_ne_zero.mpr (Ne.symm hab)
-      rcases hxs with hba | hbb
-      · apply two_smul_ne_zero_F2 hd
-        calc (b - a) + (b - a) = (b + (b - a)) - a := by abel
-          _ = a - a := by rw [hba]
-          _ = 0 := sub_self a
-      · apply hd
-        calc b - a = (b + (b - a)) - b := by abel
-          _ = b - b := by rw [hbb]
-          _ = 0 := sub_self b
-  · rcases Finset.card_eq_three.mp h3 with ⟨a, b, c, hab, hac, hbc, rfl⟩
-    let d : F2 := b - a
-    have hd : d ≠ 0 := sub_ne_zero.mpr (Ne.symm hab)
-    by_cases h1 : b + d = c
-    · -- Arithmetic progression a, a+d, a+2d: difference 2d = d + d occurs only at a
-      have hc_eq : c = a + d + d := by
-        calc c = b + d := h1.symm
-          _ = a + d + d := by simp [d]
-      have hb_eq : b = a + d := by simp [d]
-      refine ⟨d + d, two_smul_ne_zero_F2 hd, a, by simp, ?_, ?_⟩
-      · have : a + (d + d) = c := by rw [hc_eq]; abel
-        simp [this]
-      · intro x hx hxs
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hx hxs
-        rcases hx with hEq | hEq | hEq
-        · exact hEq
-        · exfalso
-          rw [hEq, hb_eq, hc_eq] at hxs
-          rcases hxs with heq | heq | heq
-          · apply three_smul_ne_zero_F2 hd
-            calc d + d + d = (a + d + (d + d)) - a := by abel
-              _ = a - a := by rw [heq]
-              _ = 0 := sub_self a
-          · apply two_smul_ne_zero_F2 hd
-            calc d + d = (a + d + (d + d)) - (a + d) := by abel
-              _ = (a + d) - (a + d) := by rw [heq]
-              _ = 0 := sub_self _
-          · apply hd
-            calc d = (a + d + (d + d)) - (a + d + d) := by abel
-              _ = (a + d + d) - (a + d + d) := by rw [heq]
-              _ = 0 := sub_self _
-        · exfalso
-          rw [hEq, hb_eq, hc_eq] at hxs
-          rcases hxs with heq | heq | heq
-          · apply four_smul_ne_zero_F2 hd
-            calc d + d + d + d = (a + d + d + (d + d)) - a := by abel
-              _ = a - a := by rw [heq]
-              _ = 0 := sub_self a
-          · apply three_smul_ne_zero_F2 hd
-            calc d + d + d = (a + d + d + (d + d)) - (a + d) := by abel
-              _ = (a + d) - (a + d) := by rw [heq]
-              _ = 0 := sub_self _
-          · apply two_smul_ne_zero_F2 hd
-            calc d + d = (a + d + d + (d + d)) - (a + d + d) := by abel
-              _ = (a + d + d) - (a + d + d) := by rw [heq]
-              _ = 0 := sub_self _
-    · by_cases h2 : c + d = a
-      · -- Arithmetic progression c, c+d=a, c+2d=b: difference 2d occurs only at c
-        have ha_eq : a = c + d := h2.symm
-        have hb_eq : b = c + d + d := by
-          calc b = a + d := by simp [d]
-            _ = c + d + d := by rw [ha_eq]
-        refine ⟨d + d, two_smul_ne_zero_F2 hd, c, by simp, ?_, ?_⟩
-        · have : c + (d + d) = b := by rw [hb_eq]; abel
-          simp [this]
-        · intro x hx hxs
-          simp only [Finset.mem_insert, Finset.mem_singleton] at hx hxs
-          rcases hx with hEq | hEq | hEq
-          · exfalso
-            rw [hEq, ha_eq, hb_eq] at hxs
-            rcases hxs with heq | heq | heq
-            · apply two_smul_ne_zero_F2 hd
-              calc d + d = (c + d + (d + d)) - (c + d) := by abel
-                _ = (c + d) - (c + d) := by rw [heq]
-                _ = 0 := sub_self _
-            · apply hd
-              calc d = (c + d + (d + d)) - (c + d + d) := by abel
-                _ = (c + d + d) - (c + d + d) := by rw [heq]
-                _ = 0 := sub_self _
-            · apply three_smul_ne_zero_F2 hd
-              calc d + d + d = (c + d + (d + d)) - c := by abel
-                _ = c - c := by rw [heq]
-                _ = 0 := sub_self _
-          · exfalso
-            rw [hEq, ha_eq, hb_eq] at hxs
-            rcases hxs with heq | heq | heq
-            · apply three_smul_ne_zero_F2 hd
-              calc d + d + d = (c + d + d + (d + d)) - (c + d) := by abel
-                _ = (c + d) - (c + d) := by rw [heq]
-                _ = 0 := sub_self _
-            · apply two_smul_ne_zero_F2 hd
-              calc d + d = (c + d + d + (d + d)) - (c + d + d) := by abel
-                _ = (c + d + d) - (c + d + d) := by rw [heq]
-                _ = 0 := sub_self _
-            · apply four_smul_ne_zero_F2 hd
-              calc d + d + d + d = (c + d + d + (d + d)) - c := by abel
-                _ = c - c := by rw [heq]
-                _ = 0 := sub_self _
-          · exact hEq
-      · -- Neither b+d=c nor c+d=a: difference d occurs only at a
-        refine ⟨d, hd, a, by simp, by simp [d], ?_⟩
-        intro x hx hxs
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hx hxs
-        rcases hx with hEq | hEq | hEq
-        · exact hEq
-        · exfalso
-          rw [hEq] at hxs
-          rcases hxs with hba | hbb | hbc'
-          · apply two_smul_ne_zero_F2 hd
-            calc d + d = (b + d) - a := by simp [d]; abel
-              _ = a - a := by rw [hba]
-              _ = 0 := sub_self a
-          · apply hd
-            calc d = (b + d) - b := by abel
-              _ = b - b := by rw [hbb]
-              _ = 0 := sub_self b
-          · exact h1 hbc'
-        · exfalso
-          rw [hEq] at hxs
-          rcases hxs with hca | hcb | hcc
-          · exact h2 hca
-          · apply hac
-            calc a = b - d := by simp [d]
-              _ = (c + d) - d := by rw [hcb]
-              _ = c := by abel
-          · apply hd
-            calc d = (c + d) - c := by abel
-              _ = c - c := by rw [hcc]
-              _ = 0 := sub_self c
+/-- In a three-point progression use the two endpoints. Outside a progression
+every directed difference is unique. The argument also allows two points. -/
+private lemma unique_difference {A : Finset F2} (h₂ : 2 ≤ A.card) (h₃ : A.card ≤ 3) :
+    ∃ s : F2, s ≠ 0 ∧ ∃! x, x ∈ A ∧ x+s ∈ A := by
+  rcases (show A.card = 2 ∨ A.card = 3 by omega) with h | h
+  · obtain ⟨a,b,hab,rfl⟩ := Finset.card_eq_two.mp h
+    exact good_pair (a:=a) (b:=b) (c:=b) (by simp) hab
+      (fun e => hab (twice_injective e)) (fun e => hab (add_right_cancel e).symm)
+  obtain ⟨a,b,c,hab,hac,hbc,rfl⟩ := Finset.card_eq_three.mp h
+  by_cases ha : a+a = b+c
+  · refine good_pair (a:=b) (b:=c) (c:=a) ?_ hbc ?_ ?_
+    · ext x; simp; tauto
+    · intro e
+      exact hab (one_midpoint ha (e.trans (add_comm _ _)))
+    · intro e
+      exact hac (one_midpoint (ha.trans (add_comm _ _)) (e.trans (add_comm _ _)))
+  by_cases hb : b+b = a+c
+  · refine good_pair (a:=a) (b:=c) (c:=b) ?_ hac ?_ ?_
+    · ext x; simp; tauto
+    · exact fun e => ha (e.trans (add_comm _ _))
+    · intro e
+      exact hbc (one_midpoint (hb.trans (add_comm _ _)) (e.trans (add_comm _ _)))
+  exact good_pair rfl hab ha hb
 
-private lemma norm_ac_neg_shift (g : F2 → ℂ) (s : F2) : ‖ac g (-s)‖ = ‖ac g s‖ := by
-  have hstar : ac g (-s) = star (ac g s) := by
-    unfold ac
-    rw [star_sum]
-    exact Fintype.sum_equiv (Equiv.addRight (-s))
-      (fun x => g (x + -s) * star (g x))
-      (fun y => star (g (y + s) * star (g y)))
-      fun x => by
-        have h1 : (x + -s) + s = x := by abel
-        change g (x + -s) * star (g x) = star (g ((x + -s) + s) * star (g (x + -s)))
-        rw [h1, star_mul, star_star, mul_comm]
-  rw [hstar, norm_star]
-
-private lemma norm_ac_neg_u (ψ : F2 → ℂ) (u s : F2) :
-    ‖ac (fun x => star (ψ (x + -u)) * ψ x) s‖ = ‖ac (fun x => star (ψ (x + u)) * ψ x) s‖ := by
-  have hstar : ac (fun x => star (ψ (x + -u)) * ψ x) s =
-      star (ac (fun x => star (ψ (x + u)) * ψ x) s) := by
-    unfold ac
-    rw [star_sum]
-    exact Fintype.sum_equiv (Equiv.addRight (-u))
-      (fun x => (star (ψ (x + s + -u)) * ψ (x + s)) * star (star (ψ (x + -u)) * ψ x))
-      (fun y => star ((star (ψ (y + s + u)) * ψ (y + s)) * star (star (ψ (y + u)) * ψ y)))
-      fun x => by
-        have h1 : (x + -u) + s + u = x + s := by abel
-        have h2 : (x + -u) + u = x := by abel
-        have h3 : (x + -u) + s = x + s + -u := by abel
-        change (star (ψ (x + s + -u)) * ψ (x + s)) * star (star (ψ (x + -u)) * ψ x) =
-          star ((star (ψ ((x + -u) + s + u)) * ψ ((x + -u) + s)) *
-            star (star (ψ ((x + -u) + u)) * ψ (x + -u)))
-        rw [h1, h2, h3]
-        simp only [star_mul, star_star]
-        ring
-  rw [hstar, norm_star]
-
-/-- On a 9-element support, a shift u with a single starting point contradicts Q < 49/625. -/
-private lemma no_singleton_shift (ψ : F2 → ℂ) (hψ : IsNormalized ψ)
-    (hcard : (Finset.univ.filter fun x : F2 => ψ x ≠ 0).card = 9)
-    (hP2 : P2 ψ < (37 / 325 : ℝ))
-    (hQ : Q ψ < (49 / 625 : ℝ))
-    {u : F2} (hu : u ≠ 0) :
-    (Finset.univ.filter fun x : F2 => ψ x ≠ 0 ∧ ψ (x + u) ≠ 0).card ≠ 1 := by
-  intro h1
-  let S := Finset.univ.filter fun x : F2 => ψ x ≠ 0
-  have hS_sum1 : ∑ x ∈ S, ‖ψ x‖ ^ 2 = 1 := by
-    have hsub : ∑ x ∈ S, ‖ψ x‖ ^ 2 = ∑ x ∈ (Finset.univ : Finset F2), ‖ψ x‖ ^ 2 := by
-      refine Finset.sum_subset (Finset.subset_univ S) fun x _ hx => ?_
-      have h0 : ψ x = 0 := by
-        by_contra hnz
-        exact hx (Finset.mem_filter.mpr ⟨Finset.mem_univ x, hnz⟩)
-      simp only [h0, norm_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow]
-    rw [hsub]
-    exact hψ
-  have hS_sum2 : ∑ x ∈ S, (‖ψ x‖ ^ 2) ^ 2 = P2 ψ := by
-    unfold P2
-    refine Finset.sum_subset (Finset.subset_univ S) fun x _ hx => ?_
-    have h0 : ψ x = 0 := by
-      by_contra hnz
-      exact hx (Finset.mem_filter.mpr ⟨Finset.mem_univ x, hnz⟩)
-    simp only [h0, norm_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow]
-  have hc_ge : (1 / 9 : ℝ) ≤ P2 ψ := by
-    have hcs : (∑ x ∈ S, ‖ψ x‖ ^ 2) ^ 2 ≤ (S.card : ℝ) * ∑ x ∈ S, (‖ψ x‖ ^ 2) ^ 2 :=
+/-- A normalized nine-point distribution has a sharply bounded
+one-point deviation, by applying Cauchy to its other eight entries. -/
+private lemma mass_constraints {ψ : F2 → ℂ} (hn : IsNormalized ψ)
+    {S : Finset F2} (hS : ∀ x, x ∈ S ↔ ψ x ≠ 0) (hs : S.card = 9) :
+    (1/9 : ℝ) ≤ P2 ψ ∧
+    ∀ x ∈ S, (1-‖ψ x‖^2)^2 ≤ 8 * (P2 ψ - (‖ψ x‖^2)^2) := by
+  have gone (x : F2) (hx : x ∉ S) : ψ x = 0 := by
+    by_contra h
+    exact hx ((hS x).mpr h)
+  have ha : (∑ x ∈ S, ‖ψ x‖^2) = 1 := by
+    refine Eq.trans (Finset.sum_subset (Finset.subset_univ S) ?_) hn
+    exact fun x _ hx => by simp [gone x hx]
+  have hb : (∑ x ∈ S, (‖ψ x‖^2)^2) = P2 ψ := by
+    refine Finset.sum_subset (Finset.subset_univ S) ?_
+    exact fun x _ hx => by simp [gone x hx]
+  constructor
+  · have h : (∑ x ∈ S, ‖ψ x‖^2)^2 ≤ (S.card : ℝ) * ∑ x ∈ S, (‖ψ x‖^2)^2 :=
       sq_sum_le_card_mul_sum_sq
-    rw [hS_sum1, hS_sum2, hcard] at hcs
-    norm_num at hcs
+    rw [ha, hs, hb] at h
+    push_cast at h
     linarith
-  rcases Finset.card_eq_one.mp h1 with ⟨x₀, hEu⟩
-  have hx0_mem : x₀ ∈ Finset.univ.filter fun x : F2 => ψ x ≠ 0 ∧ ψ (x + u) ≠ 0 := by
-    rw [hEu]; exact Finset.mem_singleton_self x₀
-  have hx0_nz : ψ x₀ ≠ 0 := (Finset.mem_filter.mp hx0_mem).2.1
-  have hx0u_nz : ψ (x₀ + u) ≠ 0 := (Finset.mem_filter.mp hx0_mem).2.2
-  have hAu_eq : autocorr ψ u = ‖ψ (x₀ + u)‖ ^ 2 * ‖ψ x₀‖ ^ 2 := by
-    unfold autocorr
-    rw [Finset.sum_eq_single x₀]
-    · intro x _ hxne
-      by_cases hpair : ψ x ≠ 0 ∧ ψ (x + u) ≠ 0
-      · have hmem : x ∈ Finset.univ.filter fun y : F2 => ψ y ≠ 0 ∧ ψ (y + u) ≠ 0 :=
-          Finset.mem_filter.mpr ⟨Finset.mem_univ x, hpair⟩
-        rw [hEu, Finset.mem_singleton] at hmem
-        exact absurd hmem hxne
-      · push Not at hpair
-        by_cases hx : ψ x = 0
-        · simp [hx]
-        · simp [hpair hx]
-    · intro hx; exact absurd (Finset.mem_univ x₀) hx
-  -- Bound a = ‖ψ x₀‖^2, b = ‖ψ (x₀ + u)‖^2 via Cauchy-Schwarz on S \ {x₀, x₀ + u}
-  have hx0_in_S : x₀ ∈ S := Finset.mem_filter.mpr ⟨Finset.mem_univ x₀, hx0_nz⟩
-  have hne_u : x₀ + u ≠ x₀ := by
-    intro h
-    apply hu
-    calc u = (x₀ + u) - x₀ := by abel
-      _ = x₀ - x₀ := by rw [h]
-      _ = 0 := sub_self x₀
-  have hx0u_in_S1 : x₀ + u ∈ S.erase x₀ :=
-    Finset.mem_erase.mpr ⟨hne_u, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hx0u_nz⟩⟩
-  let R := (S.erase x₀).erase (x₀ + u)
-  have hR_card : R.card = 7 := by
-    rw [Finset.card_erase_of_mem hx0u_in_S1, Finset.card_erase_of_mem hx0_in_S, hcard]
-  let a := ‖ψ x₀‖ ^ 2
-  let b := ‖ψ (x₀ + u)‖ ^ 2
-  have hR_sum1 : ∑ x ∈ R, ‖ψ x‖ ^ 2 = 1 - a - b := by
-    have h1' := Finset.add_sum_erase S (fun x => ‖ψ x‖ ^ 2) hx0_in_S
-    have h2' := Finset.add_sum_erase (S.erase x₀) (fun x => ‖ψ x‖ ^ 2) hx0u_in_S1
-    linarith
-  have hR_sum2 : ∑ x ∈ R, (‖ψ x‖ ^ 2) ^ 2 = P2 ψ - a ^ 2 - b ^ 2 := by
-    have h1' := Finset.add_sum_erase S (fun x => (‖ψ x‖ ^ 2) ^ 2) hx0_in_S
-    have h2' := Finset.add_sum_erase (S.erase x₀) (fun x => (‖ψ x‖ ^ 2) ^ 2) hx0u_in_S1
-    linarith
-  have hcsR : (∑ x ∈ R, ‖ψ x‖ ^ 2) ^ 2 ≤ (R.card : ℝ) * ∑ x ∈ R, (‖ψ x‖ ^ 2) ^ 2 :=
+  intro x hx
+  have h : (∑ y ∈ S.erase x, ‖ψ y‖^2)^2 ≤
+      ((S.erase x).card : ℝ) * ∑ y ∈ S.erase x, (‖ψ y‖^2)^2 :=
     sq_sum_le_card_mul_sum_sq
-  rw [hR_sum1, hR_sum2, hR_card] at hcsR
-  have h7 : ((7 : ℕ) : ℝ) = 7 := by norm_num
-  rw [h7] at hcsR
-  have hab_sq : (a + b) ^ 2 ≤ 2 * (a ^ 2 + b ^ 2) := by nlinarith [sq_nonneg (a - b)]
-  have hs_lt : a + b < 13 / 45 := by
-    have hq : (9 * (a + b) - 2) ^ 2 < (3 / 5 : ℝ) ^ 2 := by nlinarith
-    nlinarith [sq_nonneg (9 * (a + b) - 2)]
-  have hAu_lt : autocorr ψ u < 169 / 8100 := by
-    have hprod : 4 * (a * b) ≤ (a + b) ^ 2 := by nlinarith [sq_nonneg (a - b)]
-    have ha_nn : 0 ≤ a := sq_nonneg _
-    have hb_nn : 0 ≤ b := sq_nonneg _
-    rw [hAu_eq]
-    nlinarith
-  -- Lower bound Q using A_u = A_{-u} and Cauchy-Schwarz on the remaining 22 shifts
-  have hneg_ne0 : -u ≠ 0 := neg_ne_zero.mpr hu
-  have hneg_ne : -u ≠ u := neg_ne_self_F2 hu
-  let E := Finset.univ.erase (0 : F2)
-  let T1 := E.erase u
-  let T2 := T1.erase (-u)
-  have hu_mem : u ∈ E := Finset.mem_erase.mpr ⟨hu, Finset.mem_univ u⟩
-  have hneg_mem : -u ∈ T1 :=
-    Finset.mem_erase.mpr ⟨hneg_ne, Finset.mem_erase.mpr ⟨hneg_ne0, Finset.mem_univ (-u)⟩⟩
-  have hT2_card : T2.card = 22 := by
-    rw [Finset.card_erase_of_mem hneg_mem, Finset.card_erase_of_mem hu_mem, card_univ_erase_zero]
-  have hT2_sum1 : ∑ v ∈ T2, autocorr ψ v = 1 - P2 ψ - 2 * autocorr ψ u := by
-    have hE : ∑ v ∈ E, autocorr ψ v = 1 - P2 ψ := by
-      have h := Finset.add_sum_erase Finset.univ (autocorr ψ) (Finset.mem_univ (0 : F2))
-      rw [autocorr_zero, autocorr_sum ψ hψ] at h
-      linarith
-    have h1' := Finset.add_sum_erase E (autocorr ψ) hu_mem
-    have h2' := Finset.add_sum_erase T1 (autocorr ψ) hneg_mem
-    rw [autocorr_neg] at h2'
-    linarith
-  have hT2_sum2 : ∑ v ∈ T2, autocorr ψ v ^ 2 =
-      (∑ v ∈ E, autocorr ψ v ^ 2) - 2 * autocorr ψ u ^ 2 := by
-    have h1' := Finset.add_sum_erase E (fun v => autocorr ψ v ^ 2) hu_mem
-    have h2' := Finset.add_sum_erase T1 (fun v => autocorr ψ v ^ 2) hneg_mem
-    rw [autocorr_neg] at h2'
-    linarith
-  have hcsT2 : (∑ v ∈ T2, autocorr ψ v) ^ 2 ≤ (T2.card : ℝ) * ∑ v ∈ T2, autocorr ψ v ^ 2 :=
+  rw [Finset.sum_erase_eq_sub hx, Finset.sum_erase_eq_sub hx,
+    Finset.card_erase_of_mem hx, ha, hb, hs] at h
+  norm_num at h
+  exact h
+
+/-- Removing one nonzero autocorrelation before Cauchy gives a strict
+obstruction to a small value at that shift. -/
+private lemma corr_not_small {ψ : F2 → ℂ} (hn : IsNormalized ψ)
+    (hc : (1/9 : ℝ) ≤ P2 ψ) (hd : Q ψ < (7841/100000 : ℝ)) {u : F2} (hu : u ≠ 0) :
+    (13/80 : ℝ)^2 < autocorr ψ u := by
+  let T := (Finset.univ : Finset F2).erase 0
+  have huT : u ∈ T := Finset.mem_erase.mpr ⟨hu, Finset.mem_univ _⟩
+  have ha : (∑ v ∈ T, autocorr ψ v) = 1 - P2 ψ := by
+    dsimp [T]
+    rw [Finset.sum_erase_eq_sub (Finset.mem_univ _), autocorr_sum ψ hn, autocorr_zero]
+  have hcard : (T.erase u).card = 23 := by
+    rw [Finset.card_erase_of_mem huT]
+    change (Finset.univ.erase (0 : F2)).card - 1 = 23
+    rw [card_univ_erase_zero]
+  have hb : (∑ v ∈ T.erase u, autocorr ψ v)^2 ≤
+      ((T.erase u).card : ℝ) * ∑ v ∈ T.erase u, autocorr ψ v ^ 2 :=
     sq_sum_le_card_mul_sum_sq
-  rw [hT2_sum1, hT2_sum2, hT2_card] at hcsT2
-  have h22 : ((22 : ℕ) : ℝ) = 22 := by norm_num
-  rw [h22] at hcsT2
-  have hQlb : P2 ψ ^ 2 + 4 * autocorr ψ u ^ 2 + (1 - P2 ψ - 2 * autocorr ψ u) ^ 2 / 11 ≤ Q ψ := by
-    unfold Q
-    linarith
-  have hAu_nn : 0 ≤ autocorr ψ u := autocorr_nonneg ψ u
-  -- Convex quadratic in (c, r) is > 49/625 for c >= 1/9 and r <= 169/8100
-  have hpoly : (49 / 625 : ℝ) <
-      P2 ψ ^ 2 + 4 * autocorr ψ u ^ 2 + (1 - P2 ψ - 2 * autocorr ψ u) ^ 2 / 11 := by
-    have hgap_c : 0 ≤ P2 ψ - 1 / 9 := by linarith
-    have hgap_r : 0 < 169 / 8100 - autocorr ψ u := by linarith
-    have hid :
-        (P2 ψ ^ 2 + 4 * autocorr ψ u ^ 2 + (1 - P2 ψ - 2 * autocorr ψ u) ^ 2 / 11) - 49 / 625 =
-        (12 / 11 : ℝ) * (P2 ψ - 1 / 9) ^ 2 +
-        (48 / 11 : ℝ) * (169 / 8100 - autocorr ψ u) ^ 2 -
-        (4 / 11 : ℝ) * (P2 ψ - 1 / 9) * (169 / 8100 - autocorr ψ u) +
-        (1519 / 22275 : ℝ) * (P2 ψ - 1 / 9) +
-        (1048 / 7425 : ℝ) * (169 / 8100 - autocorr ψ u) +
-        (13993 / 15035625 : ℝ) := by ring
-    have hquad :
-        0 ≤ (12 / 11 : ℝ) * (P2 ψ - 1 / 9) ^ 2 +
-          (48 / 11 : ℝ) * (169 / 8100 - autocorr ψ u) ^ 2 -
-          (4 / 11 : ℝ) * (P2 ψ - 1 / 9) * (169 / 8100 - autocorr ψ u) := by
-      have : (12 / 11 : ℝ) * (P2 ψ - 1 / 9) ^ 2 +
-          (48 / 11 : ℝ) * (169 / 8100 - autocorr ψ u) ^ 2 -
-          (4 / 11 : ℝ) * (P2 ψ - 1 / 9) * (169 / 8100 - autocorr ψ u) =
-        (12 / 11 : ℝ) * ((P2 ψ - 1 / 9) - (1 / 6 : ℝ) * (169 / 8100 - autocorr ψ u)) ^ 2 +
-        (143 / 33 : ℝ) * (169 / 8100 - autocorr ψ u) ^ 2 := by ring
-      rw [this]
-      positivity
-    linarith
+  rw [Finset.sum_erase_eq_sub huT, Finset.sum_erase_eq_sub huT,
+    ha, hcard] at hb
+  push_cast at hb
+  change (P2 ψ)^2 + 2 * (∑ v ∈ T, autocorr ψ v ^ 2) < (7841/100000 : ℝ) at hd
+  by_contra! h
+  nlinarith only [hb, hc, hd, h, sq_nonneg (P2 ψ - 1/9),
+    sq_nonneg (autocorr ψ u - (13/80)^2),
+    sq_nonneg ((P2 ψ - 1/9) + (autocorr ψ u - (13/80)^2))]
+
+private lemma no_single_start {ψ : F2 → ℂ} (hn : IsNormalized ψ)
+    {S : Finset F2} (hS : ∀ x, x ∈ S ↔ ψ x ≠ 0) (hs : S.card = 9)
+    (hc : P2 ψ < (57/500 : ℝ)) (hd : Q ψ < (7841/100000 : ℝ))
+    {u : F2} (hu : u ≠ 0) :
+    2 ≤ (starts S u).card := by
+  obtain ⟨hl,he⟩ := mass_constraints hn hS hs
+  have ht : ∀ x ∈ S, ‖ψ x‖^2 ≤ (13/80 : ℝ) := by
+    intro x hx
+    by_contra! h
+    nlinarith only [he x hx, hc, h, sq_nonneg (‖ψ x‖^2 - 13/80)]
+  have ha : autocorr ψ u = ∑ x ∈ starts S u, ‖ψ (x+u)‖^2 * ‖ψ x‖^2 := by
+    symm
+    refine Finset.sum_subset (Finset.subset_univ _) ?_
+    intro x _ hx
+    by_contra h
+    obtain ⟨h₁,h₂⟩ := mul_ne_zero_iff.mp h
+    apply hx
+    refine Finset.mem_filter.mpr ⟨(hS x).mpr ?_, (hS _).mpr ?_⟩
+    · intro hz; simp [hz] at h₂
+    · intro hz; simp [hz] at h₁
+  have hb : autocorr ψ u ≤ (starts S u).card * (13/80 : ℝ)^2 := by
+    rw [ha, ← nsmul_eq_mul, ← Finset.sum_const]
+    refine Finset.sum_le_sum fun x hx => ?_
+    obtain ⟨h₁,h₂⟩ := Finset.mem_filter.mp hx
+    rw [sq (13/80 : ℝ)]
+    exact mul_le_mul (ht _ h₂) (ht _ h₁) (sq_nonneg _) (by norm_num)
+  by_contra! h
+  have hlo : ((starts S u).card : ℝ) ≤ 1 := by
+    exact_mod_cast (show (starts S u).card ≤ 1 by omega)
+  linarith [corr_not_small hn hl hd hu]
+
+/-- Tangents to the two convex terms at 9/80 and 3/40 give a positive
+quadratic remainder after the eight-point Cauchy bound. -/
+private lemma quartic_margin {m c : ℝ} (h : (1-m)^2 ≤ 8*(c-m^2)) :
+    (7841/100000 : ℝ) < (13*c^2-2*c+1)/12 + 4*m^4 := by
+  have hp : 0 ≤ (m-3/40)^2 * ((m+3/40)^2 + 2*(3/40)^2) :=
+    mul_nonneg (sq_nonneg _) (by positivity)
+  nlinarith only [h, hp, sq_nonneg (c-9/80), sq_nonneg (m-601/8325)]
+
+private noncomputable def edge (ψ : F2 → ℂ) (u x : F2) : ℂ :=
+  star (ψ (x+u)) * ψ x
+
+private noncomputable def moment (ψ : F2 → ℂ) (u s : F2) : ℝ :=
+  ‖ac (edge ψ u) s‖^2
+
+private lemma ac_neg (g : F2 → ℂ) (s : F2) :
+    ac g (-s) = star (ac g s) := by
+  unfold ac
+  rw [star_sum]
+  refine Fintype.sum_equiv (Equiv.addRight (-s))
+    (fun x => g (x + -s) * star (g x))
+    (fun y => star (g (y+s) * star (g y))) ?_
+  intro x
+  change g (x + -s) * star (g x) = star (g (x + -s + s) * star (g (x + -s)))
+  rw [show x + -s + s = x by abel, star_mul, star_star]
+
+private lemma moment_swap (ψ : F2 → ℂ) (u s : F2) :
+    moment ψ u s = moment ψ s u := by
+  have he : ac (edge ψ u) s = ac (edge ψ s) u := by
+    refine Finset.sum_congr rfl fun x _ => ?_
+    simp only [edge, star_mul, star_star]
+    rw [show x+s+u = x+u+s by abel]
+    ring
+  unfold moment
+  rw [he]
+
+private lemma moment_even (ψ : F2 → ℂ) (u s : F2) :
+    moment ψ u (-s) = moment ψ u s := by
+  unfold moment
+  rw [ac_neg, norm_star]
+
+private lemma twice_le {f : F2 → ℝ} (nn : ∀ x, 0 ≤ f x) (ev : ∀ x, f (-x) = f x)
+    {u : F2} (hu : u ≠ 0) :
+    2*f u ≤ ∑ v ∈ Finset.univ.erase (0 : F2), f v := by
+  have sub : ({u,-u} : Finset F2) ⊆ Finset.univ.erase 0 := by
+    intro v hv
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hv
+    rcases hv with rfl | rfl <;> simp_all
+  calc
+    _ = ∑ v ∈ ({u,-u} : Finset F2), f v := by
+      rw [Finset.sum_pair (neg_ne_self_F2 hu).symm, ev]
+      ring
+    _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg sub fun i _ _ => nn i
+
+/-- Pay for a non-axial term at all four independent sign choices. -/
+private lemma four_le (ψ : F2 → ℂ) {u s : F2} (hu : u ≠ 0) (hs : s ≠ 0) :
+    Q ψ + 4 * moment ψ u s ≤ purity ψ := by
+  let T := Finset.univ.erase (0 : F2)
+  have ha : 2 * moment ψ u s ≤ ∑ v ∈ T, moment ψ v s := by
+    refine twice_le (f := fun v => moment ψ v s) (fun _ => sq_nonneg _) ?_ hu
+    intro v
+    exact (moment_swap ψ (-v) s).trans ((moment_even ψ s v).trans (moment_swap ψ s v))
+  have hb : (∑ v ∈ T, 2 * moment ψ v s) ≤ ∑ v ∈ T, ∑ w ∈ T, moment ψ v w := by
+    refine Finset.sum_le_sum fun v _ => ?_
+    exact twice_le (f := moment ψ v) (fun _ => sq_nonneg _) (moment_even ψ v) hs
+  rw [← Finset.mul_sum] at hb
+  rw [purity_eq_gowers]
+  change Q ψ + 4 * moment ψ u s ≤ Q ψ + ∑ v ∈ T, ∑ w ∈ T, moment ψ v w
   linarith
 
-private lemma solution_aux :
-    OMA.R_two_ququint_maximal_stabilizer_entropy_R1_H2_R1_H1_R1.H1 := by
-  classical
-  unfold OMA.R_two_ququint_maximal_stabilizer_entropy_R1_H2_R1_H1_R1.H1
-  intro ψ hψ hcard hP2 hQ hDiff _ _ _ _
-  let S : Finset F2 := Finset.univ.filter fun x : F2 => ψ x ≠ 0
-  have hS_card : S.card = 9 := hcard
-  have hS_nonempty : S.Nonempty := Finset.card_pos.mp (by omega)
-  -- Minimum nonzero probability m = min_{x ∈ S} ‖ψ x‖^2
-  obtain ⟨xmin, hxmin_mem, hxmin_le⟩ := S.exists_min_image (fun x : F2 => ‖ψ x‖ ^ 2) hS_nonempty
-  let m : ℝ := ‖ψ xmin‖ ^ 2
-  have hm_nn : 0 ≤ m := sq_nonneg _
-  have hm_le : ∀ x ∈ S, m ≤ ‖ψ x‖ ^ 2 := hxmin_le
-  -- Bound P2 ψ in terms of m via Cauchy-Schwarz on S \ {xmin}
-  have hS_sum1 : ∑ x ∈ S, ‖ψ x‖ ^ 2 = 1 := by
-    have hsub : ∑ x ∈ S, ‖ψ x‖ ^ 2 = ∑ x ∈ (Finset.univ : Finset F2), ‖ψ x‖ ^ 2 := by
-      refine Finset.sum_subset (Finset.subset_univ S) fun x _ hx => ?_
-      have h0 : ψ x = 0 := by
-        by_contra hnz
-        exact hx (Finset.mem_filter.mpr ⟨Finset.mem_univ x, hnz⟩)
-      simp only [h0, norm_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow]
-    rw [hsub]
-    exact hψ
-  have hS_sum2 : ∑ x ∈ S, (‖ψ x‖ ^ 2) ^ 2 = P2 ψ := by
-    unfold P2
-    refine Finset.sum_subset (Finset.subset_univ S) fun x _ hx => ?_
-    have h0 : ψ x = 0 := by
-      by_contra hnz
-      exact hx (Finset.mem_filter.mpr ⟨Finset.mem_univ x, hnz⟩)
-    simp only [h0, norm_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow]
-  have hP2_ge_m : m ^ 2 + (1 - m) ^ 2 / 8 ≤ P2 ψ := by
-    let T := S.erase xmin
-    have hT_card : T.card = 8 := by rw [Finset.card_erase_of_mem hxmin_mem, hS_card]
-    have hT_sum1 : ∑ x ∈ T, ‖ψ x‖ ^ 2 = 1 - m := by
-      have h := Finset.add_sum_erase S (fun x => ‖ψ x‖ ^ 2) hxmin_mem
-      linarith
-    have hT_sum2 : ∑ x ∈ T, (‖ψ x‖ ^ 2) ^ 2 = P2 ψ - m ^ 2 := by
-      have h := Finset.add_sum_erase S (fun x => (‖ψ x‖ ^ 2) ^ 2) hxmin_mem
-      linarith
-    have hcs : (∑ x ∈ T, ‖ψ x‖ ^ 2) ^ 2 ≤ (T.card : ℝ) * ∑ x ∈ T, (‖ψ x‖ ^ 2) ^ 2 :=
-      sq_sum_le_card_mul_sum_sq
-    rw [hT_sum1, hT_sum2, hT_card] at hcs
-    have h8 : ((8 : ℕ) : ℝ) = 8 := by norm_num
-    rw [h8] at hcs
-    linarith
-  -- Pigeonhole over 24 nonzero shifts: ∑_{u ≠ 0} |E_u| = 9 * 8 = 72, so some u has |E_u| ≤ 3
-  let Eu : F2 → Finset F2 := fun u => Finset.univ.filter fun x : F2 => ψ x ≠ 0 ∧ ψ (x + u) ≠ 0
-  have hsum_Eu : ∑ u ∈ Finset.univ.erase (0 : F2), (Eu u).card = 72 := by
-    have hswap :
-        (∑ u ∈ Finset.univ.erase (0 : F2), (Eu u).card) =
-          ∑ x ∈ S, ((Finset.univ.erase (0 : F2)).filter (fun u : F2 => ψ (x + u) ≠ 0)).card := by
-      simp_rw [Eu, Finset.card_filter]
-      rw [Finset.sum_comm]
-      have hsub :
-          (∑ x : F2, ∑ u ∈ Finset.univ.erase (0 : F2),
-            if ψ x ≠ 0 ∧ ψ (x + u) ≠ 0 then (1 : ℕ) else 0) =
-          ∑ x ∈ S, ∑ u ∈ Finset.univ.erase (0 : F2),
-            if ψ x ≠ 0 ∧ ψ (x + u) ≠ 0 then (1 : ℕ) else 0 := by
-        refine (Finset.sum_subset (Finset.subset_univ S) ?_).symm
-        intro x _ hx
-        have h0 : ψ x = 0 := by simpa [S] using hx
-        simp [h0]
-      rw [hsub]
-      refine Finset.sum_congr rfl fun x hx => ?_
-      have hxnz : ψ x ≠ 0 := (Finset.mem_filter.mp hx).2
-      simp [hxnz]
-    rw [hswap]
-    have hconst : ∀ x ∈ S,
-        ((Finset.univ.erase (0 : F2)).filter fun u : F2 => ψ (x + u) ≠ 0).card = 8 := by
-      intro x hx
-      have hbij :
-          ((Finset.univ.erase (0 : F2)).filter fun u : F2 => ψ (x + u) ≠ 0).card =
-            (S.erase x).card := by
-        refine Finset.card_bij (fun u _ => x + u) ?_ ?_ ?_
-        · intro u hu
-          have h1 := Finset.mem_filter.mp hu
-          have hu0 : u ≠ 0 := (Finset.mem_erase.mp h1.1).1
-          refine Finset.mem_erase.mpr ⟨?_, Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1.2⟩⟩
-          intro hxu
-          apply hu0
-          calc u = (x + u) - x := by abel
-            _ = x - x := by rw [hxu]
-            _ = 0 := sub_self x
-        · intro u₁ _ u₂ _ heq
-          exact add_left_cancel heq
-        · intro y hy
-          have h1 := Finset.mem_erase.mp hy
-          refine ⟨y - x, ?_, add_sub_cancel x y⟩
-          refine Finset.mem_filter.mpr ⟨Finset.mem_erase.mpr ⟨sub_ne_zero.mpr h1.1,
-            Finset.mem_univ _⟩, ?_⟩
-          rw [add_sub_cancel]
-          exact (Finset.mem_filter.mp h1.2).2
-      rw [hbij, Finset.card_erase_of_mem hx, hS_card]
-    rw [Finset.sum_congr rfl hconst, Finset.sum_const, hS_card]
-    norm_num
-  have hex_u : ∃ u ∈ Finset.univ.erase (0 : F2), (Eu u).card ≤ 3 := by
-    by_contra h
-    push Not at h
-    have hge4 : ∀ u ∈ Finset.univ.erase (0 : F2), 4 ≤ (Eu u).card := fun u hu => h u hu
-    have hsum_ge : 24 * 4 ≤ ∑ u ∈ Finset.univ.erase (0 : F2), (Eu u).card := by
-      have := Finset.sum_le_sum hge4
-      rw [Finset.sum_const, card_univ_erase_zero] at this
-      simpa using this
-    omega
-  rcases hex_u with ⟨u, hu_mem, hu_le3⟩
-  have hu0 : u ≠ 0 := (Finset.mem_erase.mp hu_mem).1
-  have hu_pos : 1 ≤ (Eu u).card := by
-    rcases hDiff u hu0 with ⟨x, hxu, hx⟩
-    exact Finset.card_pos.mpr ⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ x, hx, hxu⟩⟩
-  have hu_ne1 : (Eu u).card ≠ 1 :=
-    no_singleton_shift ψ hψ hcard hP2 hQ hu0
-  have hu_23 : (Eu u).card = 2 ∨ (Eu u).card = 3 := by omega
-  -- Find a unique nonzero difference s in Eu u
-  rcases exists_unique_diff_of_card_two_or_three (Eu u) hu_23 with
-    ⟨s, hs0, x₀, hx0_Eu, hx0s_Eu, huniq⟩
-  -- The single surviving term at (u, s) has squared norm >= m^4
-  have hterm_ge : m ^ 4 ≤ ‖ac (fun x => star (ψ (x + u)) * ψ x) s‖ ^ 2 := by
-    have hsingle :
-        ac (fun x => star (ψ (x + u)) * ψ x) s =
-          (star (ψ (x₀ + s + u)) * ψ (x₀ + s)) * star (star (ψ (x₀ + u)) * ψ x₀) := by
-      unfold ac
-      rw [Finset.sum_eq_single x₀]
-      · intro x _ hxne
-        by_cases hxE : x ∈ Eu u ∧ x + s ∈ Eu u
-        · exact absurd (huniq x hxE.1 hxE.2) hxne
-        · push Not at hxE
-          by_cases h1 : x ∈ Eu u
-          · have h2 : x + s ∉ Eu u := hxE h1
-            have hnot : ¬ (ψ (x + s) ≠ 0 ∧ ψ (x + s + u) ≠ 0) := by
-              intro hp
-              exact h2 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hp⟩)
-            by_cases ha : ψ (x + s) = 0
-            · simp only [ha, mul_zero, zero_mul]
-            · have hb : ψ (x + s + u) = 0 := by
-                by_contra hbnz
-                exact hnot ⟨ha, hbnz⟩
-              simp only [hb, star_zero, zero_mul]
-          · have hnot : ¬ (ψ x ≠ 0 ∧ ψ (x + u) ≠ 0) := by
-              intro hp
-              exact h1 (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hp⟩)
-            by_cases ha : ψ x = 0
-            · simp only [ha, mul_zero, star_zero]
-            · have hb : ψ (x + u) = 0 := by
-                by_contra hbnz
-                exact hnot ⟨ha, hbnz⟩
-              simp only [hb, star_zero, zero_mul, mul_zero]
-      · intro hx; exact absurd (Finset.mem_univ x₀) hx
-    rw [hsingle]
-    simp only [norm_mul, norm_star, mul_pow]
-    have hm_of_nz : ∀ y : F2, ψ y ≠ 0 → m ≤ ‖ψ y‖ ^ 2 := fun y hy =>
-      hm_le y (Finset.mem_filter.mpr ⟨Finset.mem_univ y, hy⟩)
-    have hx0_pair : ψ x₀ ≠ 0 ∧ ψ (x₀ + u) ≠ 0 := (Finset.mem_filter.mp hx0_Eu).2
-    have hx0s_pair : ψ (x₀ + s) ≠ 0 ∧ ψ (x₀ + s + u) ≠ 0 := (Finset.mem_filter.mp hx0s_Eu).2
-    have h1 : m ≤ ‖ψ (x₀ + s + u)‖ ^ 2 := hm_of_nz _ hx0s_pair.2
-    have h2 : m ≤ ‖ψ (x₀ + s)‖ ^ 2 := hm_of_nz _ hx0s_pair.1
-    have h3 : m ≤ ‖ψ (x₀ + u)‖ ^ 2 := hm_of_nz _ hx0_pair.2
-    have h4 : m ≤ ‖ψ x₀‖ ^ 2 := hm_of_nz _ hx0_pair.1
-    have h12 : m * m ≤ ‖ψ (x₀ + s + u)‖ ^ 2 * ‖ψ (x₀ + s)‖ ^ 2 :=
-      mul_le_mul h1 h2 hm_nn (sq_nonneg _)
-    have h34 : m * m ≤ ‖ψ (x₀ + u)‖ ^ 2 * ‖ψ x₀‖ ^ 2 :=
-      mul_le_mul h3 h4 hm_nn (sq_nonneg _)
-    have h1234 := mul_le_mul h12 h34 (mul_nonneg hm_nn hm_nn) (mul_nonneg (sq_nonneg _) (sq_nonneg _))
-    have heq : m ^ 4 = (m * m) * (m * m) := by ring
-    rw [heq]
-    exact h1234
-  -- Extract the 4 distinct off-axis terms (+-u, +-s)
-  have hoff_ge : 4 * m ^ 4 ≤
-      ∑ u' ∈ Finset.univ.erase (0 : F2), ∑ h' ∈ Finset.univ.erase (0 : F2),
-        ‖ac (fun x => star (ψ (x + u')) * ψ x) h'‖ ^ 2 := by
-    let E := Finset.univ.erase (0 : F2)
-    have hneg_u_mem : -u ∈ E := Finset.mem_erase.mpr ⟨neg_ne_zero.mpr hu0, Finset.mem_univ _⟩
-    have hs_mem : s ∈ E := Finset.mem_erase.mpr ⟨hs0, Finset.mem_univ _⟩
-    have hneg_s_mem : -s ∈ E := Finset.mem_erase.mpr ⟨neg_ne_zero.mpr hs0, Finset.mem_univ _⟩
-    have hpair_u : ({u, -u} : Finset F2) ⊆ E := by
-      intro z hz
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hz
-      rcases hz with rfl | rfl
-      · exact hu_mem
-      · exact hneg_u_mem
-    have hpair_s : ({s, -s} : Finset F2) ⊆ E := by
-      intro z hz
-      simp only [Finset.mem_insert, Finset.mem_singleton] at hz
-      rcases hz with rfl | rfl
-      · exact hs_mem
-      · exact hneg_s_mem
-    have hsub_u :
-        (∑ u' ∈ ({u, -u} : Finset F2), ∑ h' ∈ ({s, -s} : Finset F2),
-          ‖ac (fun x => star (ψ (x + u')) * ψ x) h'‖ ^ 2) ≤
-        ∑ u' ∈ E, ∑ h' ∈ E,
-          ‖ac (fun x => star (ψ (x + u')) * ψ x) h'‖ ^ 2 := by
-      calc (∑ u' ∈ ({u, -u} : Finset F2), ∑ h' ∈ ({s, -s} : Finset F2),
-              ‖ac (fun x => star (ψ (x + u')) * ψ x) h'‖ ^ 2)
-          ≤ ∑ u' ∈ ({u, -u} : Finset F2), ∑ h' ∈ E,
-              ‖ac (fun x => star (ψ (x + u')) * ψ x) h'‖ ^ 2 := by
-            refine Finset.sum_le_sum fun u' _ => ?_
-            exact Finset.sum_le_sum_of_subset_of_nonneg hpair_s fun _ _ _ => sq_nonneg _
-        _ ≤ ∑ u' ∈ E, ∑ h' ∈ E,
-              ‖ac (fun x => star (ψ (x + u')) * ψ x) h'‖ ^ 2 :=
-            Finset.sum_le_sum_of_subset_of_nonneg hpair_u
-              fun _ _ _ => Finset.sum_nonneg fun _ _ => sq_nonneg _
-    have hne_u : u ≠ -u := (neg_ne_self_F2 hu0).symm
-    have hne_s : s ≠ -s := (neg_ne_self_F2 hs0).symm
-    have h4eq :
-        (∑ u' ∈ ({u, -u} : Finset F2), ∑ h' ∈ ({s, -s} : Finset F2),
-          ‖ac (fun x => star (ψ (x + u')) * ψ x) h'‖ ^ 2) =
-        4 * ‖ac (fun x => star (ψ (x + u)) * ψ x) s‖ ^ 2 := by
-      rw [Finset.sum_pair hne_u, Finset.sum_pair hne_s, Finset.sum_pair hne_s]
-      rw [norm_ac_neg_shift, norm_ac_neg_shift, norm_ac_neg_u]
-      ring
-    linarith only [hsub_u, h4eq, hterm_ge]
-  -- Final algebraic closure via quadratic tangents at c0 = 9/80 and m0 = 3/40
-  have hpurity_lb : Q ψ + 4 * m ^ 4 ≤ purity ψ := by
-    rw [purity_eq_gowers ψ]
-    linarith only [hoff_ge]
-  have hQ_lb : (13 * P2 ψ ^ 2 - 2 * P2 ψ + 1) / 12 ≤ Q ψ :=
-    Q_ge_of_P2 ψ hψ
-  have hc_tan :
-      ((13 * (9 / 80 : ℝ) ^ 2 - 2 * (9 / 80) + 1) / 12) +
-        (37 / 480 : ℝ) * (P2 ψ - 9 / 80) ≤
-      (13 * P2 ψ ^ 2 - 2 * P2 ψ + 1) / 12 := by
-    have hdiff : (13 * P2 ψ ^ 2 - 2 * P2 ψ + 1) / 12 -
-        (((13 * (9 / 80 : ℝ) ^ 2 - 2 * (9 / 80) + 1) / 12) +
-          (37 / 480 : ℝ) * (P2 ψ - 9 / 80)) =
-      (13 / 12 : ℝ) * (P2 ψ - 9 / 80) ^ 2 := by ring
-    have hsq : 0 ≤ (P2 ψ - 9 / 80) ^ 2 := sq_nonneg _
-    linarith only [hdiff, hsq]
-  have hm_tan : 4 * (2 * (3 / 40 : ℝ) ^ 2 * m ^ 2 - (3 / 40 : ℝ) ^ 4) ≤ 4 * m ^ 4 := by
-    have hdiff : 4 * m ^ 4 - 4 * (2 * (3 / 40 : ℝ) ^ 2 * m ^ 2 - (3 / 40 : ℝ) ^ 4) =
-      4 * (m ^ 2 - (3 / 40 : ℝ) ^ 2) ^ 2 := by ring
-    have hsq : 0 ≤ (m ^ 2 - (3 / 40 : ℝ) ^ 2) ^ 2 := sq_nonneg _
-    linarith only [hdiff, hsq]
-  have hquad_pos :
-      (49 / 625 : ℝ) ≤
-        ((13 * (9 / 80 : ℝ) ^ 2 - 2 * (9 / 80) + 1) / 12) +
-        (37 / 480 : ℝ) * (m ^ 2 + (1 - m) ^ 2 / 8 - 9 / 80) +
-        4 * (2 * (3 / 40 : ℝ) ^ 2 * m ^ 2 - (3 / 40 : ℝ) ^ 4) := by
-    have hdiff :
-        (((13 * (9 / 80 : ℝ) ^ 2 - 2 * (9 / 80) + 1) / 12) +
-          (37 / 480 : ℝ) * (m ^ 2 + (1 - m) ^ 2 / 8 - 9 / 80) +
-          4 * (2 * (3 / 40 : ℝ) ^ 2 * m ^ 2 - (3 / 40 : ℝ) ^ 4)) - 49 / 625 =
-        (843 / 6400 : ℝ) * (m - 185 / 2529) ^ 2 + 16027 / 606960000 := by ring
-    have hsq : 0 ≤ (m - 185 / 2529) ^ 2 := sq_nonneg _
-    linarith only [hdiff, hsq]
-  linarith only [hpurity_lb, hQ_lb, hc_tan, hm_tan, hquad_pos, hP2_ge_m]
+/-- A single contributing parallelogram has no phase cancellation. -/
+private lemma single_lower {ψ : F2 → ℂ} {S : Finset F2} (hS : ∀ x, x ∈ S ↔ ψ x ≠ 0)
+    {m : ℝ} (hm : 0 ≤ m) (hmin : ∀ x ∈ S, m ≤ ‖ψ x‖^2)
+    {u s : F2} (hun : ∃! x, x ∈ starts S u ∧ x+s ∈ starts S u) :
+    m^4 ≤ moment ψ u s := by
+  obtain ⟨x,hx,hunique⟩ := hun
+  have hedge : ∀ y, edge ψ u y ≠ 0 ↔ y ∈ starts S u := by
+    intro y
+    simp only [edge, mul_ne_zero_iff, star_ne_zero, starts, Finset.mem_filter, hS]
+    exact and_comm
+  have he : ac (edge ψ u) s = edge ψ u (x+s) * star (edge ψ u x) := by
+    refine Finset.sum_eq_single_of_mem x (Finset.mem_univ _) ?_
+    intro y _ hne
+    by_contra hn
+    obtain ⟨ha,hb⟩ := mul_ne_zero_iff.mp hn
+    exact hne (hunique y ⟨(hedge y).mp (star_ne_zero.mp hb), (hedge _).mp ha⟩)
+  have hl : ∀ y ∈ starts S u, m^2 ≤ ‖edge ψ u y‖^2 := by
+    intro y hy
+    obtain ⟨h₁,h₂⟩ := Finset.mem_filter.mp hy
+    simp only [edge, norm_mul, norm_star, mul_pow]
+    rw [sq m]
+    exact mul_le_mul (hmin _ h₂) (hmin _ h₁) hm (sq_nonneg _)
+  unfold moment
+  rw [he, norm_mul, norm_star, mul_pow, show m^4 = m^2*m^2 by ring]
+  exact mul_le_mul (hl _ hx.2) (hl _ hx.1) (sq_nonneg _) (sq_nonneg _)
 
-end SupportNineProof
+/-- Uniform strict margin for *every* normalized state on a support of size
+nine. The auxiliary Fourier-basis and partial-trace hypotheses of H1 are
+unnecessary. -/
+theorem nine_site_bound {ψ : F2 → ℂ} (hn : IsNormalized ψ)
+    {S : Finset F2} (hS : ∀ x, x ∈ S ↔ ψ x ≠ 0) (hs : S.card = 9) :
+    (7841/100000 : ℝ) ≤ purity ψ := by
+  have hbase := Q_ge_of_P2 ψ hn
+  have hax : Q ψ ≤ purity ψ := by
+    rw [purity_eq_gowers]
+    exact le_add_of_nonneg_right (Finset.sum_nonneg fun _ _ =>
+      Finset.sum_nonneg fun _ _ => sq_nonneg _)
+  by_contra! hbad
+  have hd := lt_of_le_of_lt hax hbad
+  have hc : P2 ψ < (57/500 : ℝ) := by
+    by_contra! h
+    nlinarith only [hbase, hd, h, sq_nonneg (P2 ψ - 57/500)]
+  obtain ⟨u,hu,h₃⟩ := few_starts hs
+  have h₂ := no_single_start hn hS hs hc hd hu
+  obtain ⟨s,hne,hun⟩ := unique_difference h₂ h₃
+  have hpos : S.Nonempty := Finset.card_pos.mp (by omega)
+  obtain ⟨v,hv,hmin⟩ := Finset.exists_min_image S (fun x => ‖ψ x‖^2) hpos
+  have hterm := single_lower hS (sq_nonneg (‖ψ v‖)) hmin hun
+  have hsum := four_le ψ hu hne
+  have hgap := quartic_margin ((mass_constraints hn hS hs).2 v hv)
+  linarith only [hbase, hbad, hterm, hsum, hgap]
 
-theorem OMA.solution : OMA.R_two_ququint_maximal_stabilizer_entropy_R1_H2_R1_H1_R1.H1 :=
-  SupportNineProof.solution_aux
+end SupportNine
+
+theorem OMA.solution : OMA.R_two_ququint_maximal_stabilizer_entropy_R1_H2_R1_H1_R1.H1 := by
+  intro ψ hn hs _ _ _ _ _ _ _
+  have h := SupportNine.nine_site_bound hn
+    (S := Finset.univ.filter fun x => ψ x ≠ 0) (by intro x; simp) hs
+  exact le_trans (by norm_num : (49/625 : ℝ) ≤ 7841/100000) h
+
