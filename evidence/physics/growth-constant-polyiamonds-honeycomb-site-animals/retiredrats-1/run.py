@@ -389,7 +389,6 @@ def verify_averages(steps):
     loss2 = q*q*m*m*max(m*m, a, a*b*b*c)
     require(g*loss2 <= 1, 'two missing bonds')
     t = prescription_bound()
-    print("cycle table verified",str(t),flush=True,file=sys.stderr)
     old_t = Fraction(1823621, 10**7)
     require(old_t*g*loss > Fraction(W, DEN), 'strict ordinary gain')
     require(old_t*g*q*a*m > Fraction(W0, DEN), 'strict endpoint gain')
